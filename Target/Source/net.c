@@ -209,8 +209,10 @@ void NetTransmitPacket(blt_int8u *data, blt_int8u len)
   uip_tcp_appstate_t *s;
   blt_int16u cnt;
 
-  /* no need to send the packet if this module is not initialized */
-  if (netInitializedFlag == BLT_TRUE)
+  /* no need to send the packet if this module is not initialized or when there is no
+   * active connection.
+   */
+  if ( (netInitializedFlag == BLT_TRUE) && (uip_conn != BLT_NULL) )
   {
     /* get pointer to application state */
     s = &(uip_conn->appstate);
