@@ -47,6 +47,7 @@ typedef struct
   blt_int16s ctoLen;                                /**< cto current packet length     */
   blt_int32u mta;                                   /**< memory transfer address       */
   blt_int8u  node_id;                               /**> node id from connection mode  */
+  blt_int8u  programmingStarted;                    /**< programming sequence started  */
 } tXcpInfo;
 
 
@@ -569,6 +570,9 @@ static void XcpCmdConnect(blt_int8u *data)
   /* enable resource protection */
   XcpProtectResources();
 
+  /* a new connection starts outside a programming sequence */
+  xcpInfo.programmingStarted = 0;
+
   /* indicate that the connection is established */
   xcpInfo.connected = 1;
 
@@ -642,6 +646,9 @@ static void XcpCmdDisconnect(blt_int8u *data)
 {
   /* suppress compiler warning for unused parameter */
   data = data;
+
+  /* a disconnected session is no longer programming */
+  xcpInfo.programmingStarted = 0;
 
   /* indicate that the xcp connection is disconnected */
   xcpInfo.connected = 0;
@@ -1322,6 +1329,9 @@ static void XcpCmdProgramStart(blt_int8u *data)
   /* initialize reserved parameter */
   xcpInfo.ctoData[1] = 0;
 
+  /* mark the programming sequence as started */
+  xcpInfo.programmingStarted = 1;
+
   /* no special communication mode supported during programming */
   xcpInfo.ctoData[2] = 0;
 
@@ -1373,6 +1383,13 @@ static void XcpCmdProgramMax(blt_int8u *data)
     return;
   }
 #endif
+
+  /* programming commands are not allowed before PROGRAM_START */
+  if (xcpInfo.programmingStarted == 0)
+  {
+    XcpSetCtoError(data[0], XCP_ERR_SEQUENCE);
+    return;
+  }
 
   /* program the data */
   programAddr = (blt_addr)xcpInfo.mta;
@@ -1428,6 +1445,13 @@ static void XcpCmdProgram(blt_int8u *data)
     return;
   }
 #endif
+
+  /* programming commands are not allowed before PROGRAM_START */
+  if (xcpInfo.programmingStarted == 0)
+  {
+    XcpSetCtoError(data[0], XCP_ERR_SEQUENCE);
+    return;
+  }
 
   /* validate length of download request */
   if (data[1] > (XCP_CTO_PACKET_LEN-2))
@@ -1513,6 +1537,13 @@ static void XcpCmdProgramClear(blt_int8u *data)
   }
 #endif
 
+  /* programming commands are not allowed before PROGRAM_START */
+  if (xcpInfo.programmingStarted == 0)
+  {
+    XcpSetCtoError(data[0], XCP_ERR_SEQUENCE);
+    return;
+  }
+
   /* erase the memory */
   eraseAddr = xcpInfo.mta;
   eraseLen = XcpGetOrderedLong(&data[4]);
@@ -1562,6 +1593,9 @@ static void XcpCmdProgramReset(blt_int8u *data)
   /* reset the ecu after programming is done. so basically, just start the newly 
    * programmed firmware. it is okay if the code does not return here. 
    */
+  /* leaving the programming session */
+  xcpInfo.programmingStarted = 0;
+
   CpuStartUserProgram();
   
   /* in case the user program was not actually started and this function continues
