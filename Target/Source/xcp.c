@@ -46,7 +46,8 @@ typedef struct
   blt_int8u  ctoPending;                            /**< cto transmission pending flag */
   blt_int16s ctoLen;                                /**< cto current packet length     */
   blt_int32u mta;                                   /**< memory transfer address       */
-  blt_int8u  node_id;                               /**> node id from connection mode  */
+  blt_int8u  node_id;                               /**< node id from connection mode  */
+  blt_bool   programmingStarted;                    /**< programming sequence started  */
 } tXcpInfo;
 
 
@@ -157,6 +158,7 @@ void XcpInit(void)
   xcpInfo.ctoLen = 0;
   xcpInfo.s_n_k_resource = 0;
   xcpInfo.protection = 0;
+  xcpInfo.programmingStarted = BLT_FALSE;
 } /*** end of XcpInit ***/
 
 
@@ -571,6 +573,9 @@ static void XcpCmdConnect(blt_int8u *data)
 
   /* indicate that the connection is established */
   xcpInfo.connected = 1;
+
+  /* still need to receive the PROGRAM_START command to start the programming sequence.*/
+  xcpInfo.programmingStarted = BLT_FALSE;
 
   /* read the connection mode parameter and store it as the node identifier */
   xcpInfo.node_id = data[1];
@@ -1322,6 +1327,9 @@ static void XcpCmdProgramStart(blt_int8u *data)
   /* initialize reserved parameter */
   xcpInfo.ctoData[1] = 0;
 
+  /* set flag to indicate that the programming sequence started.*/
+  xcpInfo.programmingStarted = BLT_TRUE;
+
   /* no special communication mode supported during programming */
   xcpInfo.ctoData[2] = 0;
 
@@ -1373,6 +1381,16 @@ static void XcpCmdProgramMax(blt_int8u *data)
     return;
   }
 #endif
+
+  /* check prior reception of the PROGRAM_START command needed to start the programming
+   * sequence.
+   */
+  if (xcpInfo.programmingStarted == BLT_FALSE)
+  {
+    /* error occurred during programming */
+    XcpSetCtoError(data[0], XCP_ERR_SEQUENCE);
+    return;
+  }
 
   /* program the data */
   programAddr = (blt_addr)xcpInfo.mta;
@@ -1428,6 +1446,16 @@ static void XcpCmdProgram(blt_int8u *data)
     return;
   }
 #endif
+
+  /* check prior reception of the PROGRAM_START command needed to start the programming
+   * sequence.
+   */
+  if (xcpInfo.programmingStarted == BLT_FALSE)
+  {
+    /* error occurred during programming */
+    XcpSetCtoError(data[0], XCP_ERR_SEQUENCE);
+    return;
+  }
 
   /* validate length of download request */
   if (data[1] > (XCP_CTO_PACKET_LEN-2))
@@ -1512,6 +1540,16 @@ static void XcpCmdProgramClear(blt_int8u *data)
     return;
   }
 #endif
+
+  /* check prior reception of the PROGRAM_START command needed to start the programming
+   * sequence.
+   */
+  if (xcpInfo.programmingStarted == BLT_FALSE)
+  {
+    /* error occurred during programming */
+    XcpSetCtoError(data[0], XCP_ERR_SEQUENCE);
+    return;
+  }
 
   /* erase the memory */
   eraseAddr = xcpInfo.mta;
