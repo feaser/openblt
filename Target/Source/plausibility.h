@@ -666,7 +666,7 @@
 #endif
 
 #ifndef BOOT_XCP_UPLOAD_ENABLE
-#define BOOT_XCP_UPLOAD_ENABLE          (1)
+#define BOOT_XCP_UPLOAD_ENABLE          (0)
 #endif
 
 #if (BOOT_XCP_UPLOAD_ENABLE < 0) || (BOOT_XCP_UPLOAD_ENABLE > 1)
