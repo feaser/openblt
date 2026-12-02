@@ -229,6 +229,23 @@ target_include_directories(openblt-addon-rollback INTERFACE
     "${CMAKE_CURRENT_LIST_DIR}/addons/rollbackmod"
 )
 
+# OpenBLT Firmware Authentication add-on library target.
+# https://www.feaser.com/en/addons.php#authentication
+add_library(openblt-addon-authentication INTERFACE)
+
+target_sources(openblt-addon-authentication INTERFACE
+    "${CMAKE_CURRENT_LIST_DIR}/addons/authmod/auth.c"
+    "${CMAKE_CURRENT_LIST_DIR}/addons/authmod/lib/ed25519/fe.c"
+    "${CMAKE_CURRENT_LIST_DIR}/addons/authmod/lib/ed25519/ge.c"
+    "${CMAKE_CURRENT_LIST_DIR}/addons/authmod/lib/ed25519/sc.c"
+    "${CMAKE_CURRENT_LIST_DIR}/addons/authmod/lib/ed25519/sha512.c"
+    "${CMAKE_CURRENT_LIST_DIR}/addons/authmod/lib/ed25519/verify.c"
+)
+
+target_include_directories(openblt-addon-authentication INTERFACE 
+    "${CMAKE_CURRENT_LIST_DIR}/addons/authmod"
+)
+
 
 #----------------------------------------------------------------------------------------
 #           O P E N B L T   S T   S T M 3 2 C 0   P O R T
