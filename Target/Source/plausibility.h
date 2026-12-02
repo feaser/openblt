@@ -697,5 +697,51 @@
 #error "BOOT_XCP_KEY_MAX_LEN must be > 0"
 #endif
 
+
+/****************************************************************************************
+*   O P E N B L T   A D D - O N   M O D U L E S   C O N F I G U R A T I O N   C H E C K
+****************************************************************************************/
+/* Default to all OpenBLT add-on modules disabled. */
+#ifndef ADDON_CHECKSUM_MOD_ENABLE
+#define ADDON_CHECKSUM_MOD_ENABLE       (0)
+#endif
+
+#if (ADDON_CHECKSUM_MOD_ENABLE < 0) || (ADDON_CHECKSUM_MOD_ENABLE > 1)
+#error "ADDON_CHECKSUM_MOD_ENABLE must be 0 or 1"
+#endif
+
+#ifndef ADDON_CRYPTO_MOD_ENABLE
+#define ADDON_CRYPTO_MOD_ENABLE         (0)
+#endif
+
+#if (ADDON_CRYPTO_MOD_ENABLE < 0) || (ADDON_CRYPTO_MOD_ENABLE > 1)
+#error "ADDON_CRYPTO_MOD_ENABLE must be 0 or 1"
+#endif
+
+#ifndef ADDON_GATEWAY_MOD_ENABLE
+#define ADDON_GATEWAY_MOD_ENABLE        (0)
+#endif
+
+#if (ADDON_GATEWAY_MOD_ENABLE < 0) || (ADDON_GATEWAY_MOD_ENABLE > 1)
+#error "ADDON_GATEWAY_MOD_ENABLE must be 0 or 1"
+#endif
+
+#ifndef ADDON_ROLLBACK_MOD_ENABLE
+#define ADDON_ROLLBACK_MOD_ENABLE       (0)
+#endif
+
+#if (ADDON_ROLLBACK_MOD_ENABLE < 0) || (ADDON_ROLLBACK_MOD_ENABLE > 1)
+#error "ADDON_ROLLBACK_MOD_ENABLE must be 0 or 1"
+#endif
+
+#ifndef ADDON_AUTH_MOD_ENABLE
+#define ADDON_AUTH_MOD_ENABLE           (0)
+#endif
+
+#if (ADDON_AUTH_MOD_ENABLE < 0) || (ADDON_AUTH_MOD_ENABLE > 1)
+#error "ADDON_AUTH_MOD_ENABLE must be 0 or 1"
+#endif
+
+
 #endif /* PLAUSIBILITY_H */
 /*********************************** end of plausibility.h *****************************/
