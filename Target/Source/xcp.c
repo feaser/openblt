@@ -40,10 +40,10 @@
 typedef struct
 {
   blt_int8u  ctoData[BOOT_COM_RX_MAX_DATA];         /**< cto packet data buffer        */
-  blt_int8u  connected;                             /**< connection established        */
+  blt_bool   connected;                             /**< connection established flag   */
   blt_int8u  protection;                            /**< protection state              */
   blt_int8u  s_n_k_resource;                        /**< for seed/key sequence         */
-  blt_int8u  ctoPending;                            /**< cto transmission pending flag */
+  blt_bool   ctoPending;                            /**< cto transmission pending flag */
   blt_int16s ctoLen;                                /**< cto current packet length     */
   blt_int32u mta;                                   /**< memory transfer address       */
   blt_int8u  node_id;                               /**< node id from connection mode  */
@@ -152,9 +152,9 @@ static tXcpInfo xcpInfo;
 void XcpInit(void)
 {
   /* reset xcp module info */
-  xcpInfo.connected = 0;
+  xcpInfo.connected = BLT_FALSE;
   xcpInfo.mta = 0;
-  xcpInfo.ctoPending = 0;
+  xcpInfo.ctoPending = BLT_FALSE;
   xcpInfo.ctoLen = 0;
   xcpInfo.s_n_k_resource = 0;
   xcpInfo.protection = 0;
@@ -164,16 +164,12 @@ void XcpInit(void)
 
 /************************************************************************************//**
 ** \brief     Obtains information about the XCP connection state.
-** \return    BLT_TRUE is an XCP connection is established, BLT_FALSE otherwise.
+** \return    BLT_TRUE if an XCP connection is established, BLT_FALSE otherwise.
 **
 ****************************************************************************************/
 blt_bool XcpIsConnected(void)
 {
-  if (xcpInfo.connected == 0)
-  {
-    return BLT_FALSE;
-  }
-  return BLT_TRUE;
+  return xcpInfo.connected;
 } /*** end of XcpIsConnected ***/
 
 
@@ -186,7 +182,7 @@ blt_bool XcpIsConnected(void)
 void XcpPacketTransmitted(void)
 {
   /* reset packet transmission pending flag */
-  xcpInfo.ctoPending = 0;
+  xcpInfo.ctoPending = BLT_FALSE;
 } /*** end of XcpPacketTransmitted ***/
 
 
@@ -221,7 +217,7 @@ void XcpPacketReceived(blt_int8u *data, blt_int8u len)
     XcpCmdConnect(data);
   }
   /* only continue if connected */
-  else if (xcpInfo.connected == 1)
+  else if (xcpInfo.connected == BLT_TRUE)
   {
     switch (data[0])
     {
@@ -308,7 +304,7 @@ void XcpPacketReceived(blt_int8u *data, blt_int8u len)
   }
 
   /* make sure the previous command was completed */
-  if (xcpInfo.ctoPending == 1)
+  if (xcpInfo.ctoPending == BLT_TRUE)
   {
     /* command overrun occurred */
     XcpSetCtoError(data[0], XCP_ERR_CMD_BUSY);
@@ -318,7 +314,7 @@ void XcpPacketReceived(blt_int8u *data, blt_int8u len)
   if (xcpInfo.ctoLen > 0)
   {
     /* set cto packet transmission pending flag */
-    xcpInfo.ctoPending = 1;
+    xcpInfo.ctoPending = BLT_TRUE;
 
     /* transmit the cto response packet */
     XcpTransmitPacket(xcpInfo.ctoData, xcpInfo.ctoLen);
@@ -572,7 +568,7 @@ static void XcpCmdConnect(blt_int8u *data)
   XcpProtectResources();
 
   /* indicate that the connection is established */
-  xcpInfo.connected = 1;
+  xcpInfo.connected = BLT_TRUE;
 
   /* still need to receive the PROGRAM_START command to start the programming sequence.*/
   xcpInfo.programmingStarted = BLT_FALSE;
@@ -649,7 +645,7 @@ static void XcpCmdDisconnect(blt_int8u *data)
   data = data;
 
   /* indicate that the xcp connection is disconnected */
-  xcpInfo.connected = 0;
+  xcpInfo.connected = BLT_FALSE;
 
   /* enable resource protection */
   XcpProtectResources();
@@ -1014,7 +1010,7 @@ static void XcpCmdBuildCheckSum(blt_int8u *data)
 ****************************************************************************************/
 static void XcpCmdGetSeed(blt_int8u *data)
 {
-  blt_int8u resourceOK;
+  blt_bool resourceOK;
   /* made seed buffer static to lower stack load */
   static blt_int8u seedBuffer[XCP_SEED_MAX_LEN];
   static blt_int8u seedRemainderLen = 0;
@@ -1029,14 +1025,14 @@ static void XcpCmdGetSeed(blt_int8u *data)
   if (data[1] == 0)
   {
     /* init resource check variable as if an illegal resource is requested */
-    resourceOK = 0;
+    resourceOK = BLT_FALSE;
 
     /* check if calibration/paging resource is requested for seed/key and make
      * sure this is the only requested resource
      */
     if (((data[2] & XCP_RES_CALPAG) > 0) && ((data[2] & ~XCP_RES_CALPAG) == 0))
     {
-      resourceOK = 1;
+      resourceOK = BLT_TRUE;
     }
 
     /* check if programming resource is requested for seed/key and make
@@ -1044,7 +1040,7 @@ static void XcpCmdGetSeed(blt_int8u *data)
      */
     if (((data[2] & XCP_RES_PGM) > 0) && ((data[2] & ~XCP_RES_PGM) == 0))
     {
-      resourceOK = 1;
+      resourceOK = BLT_TRUE;
     }
 
     /* check if data acquisition resource is requested for seed/key and make
@@ -1052,7 +1048,7 @@ static void XcpCmdGetSeed(blt_int8u *data)
      */
     if (((data[2] & XCP_RES_DAQ) > 0) && ((data[2] & ~XCP_RES_DAQ) == 0))
     {
-      resourceOK = 1;
+      resourceOK = BLT_TRUE;
     }
 
     /* check if data stimulation resource is requested for seed/key and make
@@ -1060,11 +1056,11 @@ static void XcpCmdGetSeed(blt_int8u *data)
      */
     if (((data[2] & XCP_RES_STIM) > 0) && ((data[2] & ~XCP_RES_STIM) == 0))
     {
-      resourceOK = 1;
+      resourceOK = BLT_TRUE;
     }
 
     /* now process the resource validation */
-    if (resourceOK == 0)
+    if (resourceOK == BLT_FALSE)
     {
       XcpSetCtoError(data[0], XCP_ERR_OUT_OF_RANGE);
       return;
@@ -1200,7 +1196,7 @@ static void XcpCmdUnlock(blt_int8u *data)
       /* invalid key so inform the master and do a disconnect */
       XcpSetCtoError(data[0], XCP_ERR_ACCESS_LOCKED);
       /* indicate that the xcp connection is disconnected */
-      xcpInfo.connected = 0;
+      xcpInfo.connected = BLT_FALSE;
       /* reset seed/key resource variable for possible next unlock */
       xcpInfo.s_n_k_resource = 0;
       /* enable resource protection */
@@ -1606,7 +1602,7 @@ static void XcpCmdProgramReset(blt_int8u *data)
    * running, make sure to leave the XCP connection in the disconnected state and renable
    * the resources protection. similar to what XcpCmdDisconnect() does.
    */
-  xcpInfo.connected = 0;
+  xcpInfo.connected = BLT_FALSE;
   /* enable resource protection */
   XcpProtectResources();
 
