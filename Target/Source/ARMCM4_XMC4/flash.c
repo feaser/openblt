@@ -146,6 +146,7 @@ static blt_bool  FlashEraseSectors(blt_int8u first_sector, blt_int8u last_sector
 static blt_bool  FlashEmptyCheck(blt_addr base_addr, blt_int32u len);
 static blt_int8u FlashGetSector(blt_addr address);
 static blt_addr  FlashGetSectorBaseAddr(blt_int8u sector);
+static blt_int8u FlashGetSectorIdx(blt_int8u sector);
 static blt_addr  FlashTranslateToNonCachedAddress(blt_addr address);
 
 
@@ -242,6 +243,24 @@ static tFlashBlockInfo blockInfo;
  */
 static tFlashBlockInfo bootBlockInfo;
 
+/** \brief   Array that maps to the entries of the flashLayout[] table. It contains 
+ *           boolean flags to keep track if a sector was already erased.
+ * \details  The bootloader's flash drivers usually include logic that checks before an
+ *           erase operation, if a sector is already in the erased state, and if so, 
+ *           skips the actual erase operation.
+ *           During testing, if showed that on the XMC4 this unfortunately doesn't work
+ *           reliable if a powerloss occured during flash programming.
+ *           The host tools typically send erase commands in a specific size chunk, e.g.
+ *           32kb. If a flash sector is larger than this, it essentially means that the
+ *           same flash sector is erased multiple times, which is slow and not 
+ *           necessary. For this reason, this array keep track if a sector was erased
+ *           prior in the firmware update and skips the redundant erase operation in
+ *           that case.
+ *           Note that at the start of a firmware update, FlashInit() is always called,
+ *           so it suffices to reset these flags there.
+ */
+static blt_bool sectorEraseFlags[FLASH_TOTAL_SECTORS];
+
 
 /************************************************************************************//**
 ** \brief     Initializes the flash driver.
@@ -250,9 +269,16 @@ static tFlashBlockInfo bootBlockInfo;
 ****************************************************************************************/
 void FlashInit(void)
 {
+  blt_int8u sectorIdx;
+
   /* init the flash block info structs by setting the address to an invalid address */
   blockInfo.base_addr = FLASH_INVALID_ADDRESS;
   bootBlockInfo.base_addr = FLASH_INVALID_ADDRESS;
+  /* reset the sector erase flags to the sector not being erased. */
+  for (sectorIdx = 0; sectorIdx < FLASH_TOTAL_SECTORS; sectorIdx++)
+  {
+    sectorEraseFlags[sectorIdx] = BLT_FALSE;
+  }
 } /*** end of FlashInit ***/
 
 
@@ -772,6 +798,7 @@ static blt_bool FlashEraseSectors(blt_int8u first_sector, blt_int8u last_sector)
   blt_addr sectorBaseAddr;
   blt_int32u status;
   blt_int32u timeoutTime;
+  blt_int8u sectorIdx;
 
   /* validate the sector numbers */
   if (first_sector > last_sector)
@@ -798,6 +825,14 @@ static blt_bool FlashEraseSectors(blt_int8u first_sector, blt_int8u last_sector)
       return BLT_FALSE;
     }
     
+    /* find the index into the flashLayout[] array of this sector */
+    sectorIdx = FlashGetSectorIdx(sector_cnt);
+    if (sectorIdx == FLASH_INVALID_SECTOR)
+    {
+      /* could not find the index into the flashLayout[] array so abort */
+      return BLT_FALSE;
+    }
+    
     /* note that the XMC4 flash array has a quirk that if you don't first fully erase a
      * sector before programming it, it might leave it in an undefined state, if a
      * powerloss occurs during the programming. it seems the only way to recover from
@@ -805,31 +840,41 @@ static blt_bool FlashEraseSectors(blt_int8u first_sector, blt_int8u last_sector)
      * memtool. for this reason, the flash sector empty check is not performed here, so
      * that the sector is always erased, even though its contents seem to already be in
      * the erased state (issue #2602).
+     * as a workaround, keep track of the sectors that were already erased since the
+     * start of the firmware update, to at least prevent redundantly erasing sectors.
      */
-    /* determine timeout time of the operation */
-    timeoutTime = TimerGet() + FLASH_ERASE_TIME_MAX_MS;
-    /* start erase operation */
-    XMC_FLASH_EraseSector((uint32_t *)sectorBaseAddr);
-    /* wait for the flash operation to complete */
-    while (XMC_FLASH_IsBusy() > 0)
+    if (sectorEraseFlags[sectorIdx] == BLT_FALSE)
     {
-      /* check for operation timeout */
-      if (TimerGet() > timeoutTime)
+      /* determine timeout time of the operation */
+      timeoutTime = TimerGet() + FLASH_ERASE_TIME_MAX_MS;
+      /* start erase operation */
+      XMC_FLASH_EraseSector((uint32_t *)sectorBaseAddr);
+      /* wait for the flash operation to complete */
+      while (XMC_FLASH_IsBusy() > 0)
       {
-        /* timeout occurred. cannot continue */
+        /* check for operation timeout */
+        if (TimerGet() > timeoutTime)
+        {
+          /* timeout occurred. cannot continue */
+          return BLT_FALSE;
+        }
+        /* keep the watchdog happy */
+        CopService();
+      }
+      /* check the result */
+      status = XMC_FLASH_GetStatus();
+      /* reset the erase finished flag */
+      status &= ~XMC_FLASH_STATUS_ERASE_STATE;
+      if (status != XMC_FLASH_STATUS_OK)
+      {
+        /* error occurred during flash erase, abort */
         return BLT_FALSE;
       }
-      /* keep the watchdog happy */
-      CopService();
-    }
-    /* check the result */
-    status = XMC_FLASH_GetStatus();
-    /* reset the erase finished flag */
-    status &= ~XMC_FLASH_STATUS_ERASE_STATE;
-    if (status != XMC_FLASH_STATUS_OK)
-    {
-      /* error occurred during flash erase, abort */
-      return BLT_FALSE;
+      /* sector erase successful, so update the flag to indicate that this sector
+       * was already erased. note that this flag gets reset at the start of a
+       * firmware update by FlashInit().
+       */
+      sectorEraseFlags[sectorIdx] = BLT_TRUE;
     }
   }
 
@@ -954,6 +999,39 @@ static blt_addr FlashGetSectorBaseAddr(blt_int8u sector)
   /* return the results */
   return baseAddr;
 } /*** end of FlashGetSectorBaseAddr ***/
+
+
+/************************************************************************************//**
+** \brief     Obtains the index into the flashLayout[] array of the specified sector.
+** \param     sector Sector to get the index of.
+** \return    Index into the flashLayout[] array of the sector if found,
+**            FLASH_INVALID_SECTOR otherwise.
+**
+****************************************************************************************/
+static blt_int8u FlashGetSectorIdx(blt_int8u sector)
+{
+  blt_int8u result;
+  blt_int8u sectorIdx;
+
+  /* initialize the result to invalid sector */
+  result = FLASH_INVALID_SECTOR;
+
+  /* search through the sectors to find the right one */
+  for (sectorIdx = 0; sectorIdx < FLASH_TOTAL_SECTORS; sectorIdx++)
+  {
+    /* keep the watchdog happy */
+    CopService();
+    /* is this the sector that was specified? */
+    if (flashLayout[sectorIdx].sector_num == sector)
+    {
+      /* store this index and stop the loop */
+      result = sectorIdx;
+      break;
+    }
+  }
+  /* return the result */
+  return result;
+} /*** end of FlashGetSectorIdx ***/
 
 
 /************************************************************************************//**
