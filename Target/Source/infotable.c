@@ -93,35 +93,33 @@ blt_bool InfoTableCheck(void)
   infoTableNewAddr     = InfoTableGetPtr(INFO_TABLE_ID_INTERNAL_RAM);
   infoTableCurrentAddr = InfoTableGetPtr(INFO_TABLE_ID_FIRMWARE_NVM);
 
-  /* An info table check can only be performed if a valid one is present. Check the
-   * currently programmed firmware's checksum for this reason.
+  /* The info table of the currently programmed firmware cannot be used if either no
+   * firmware or invalid firmware is present. Check the currently programmed firmware's
+   * checksum to determine if either no firmware or invalid firmware is present.
    */
   if (NvmVerifyChecksum() == BLT_FALSE)
   {
-    /* No valid firmware present. This usually means that no firmware is yet programmed
-     * or the previous firmware update did not run all the way to completion. In either
-     * case, the current firmware update is allowed to proceed, without further info
-     * table checking.
+    /* No valid firmware present. This usually means that no firmware is yet programmed,
+     * the previous firmware update did not run all the way to completion, or the
+     * currently programmed firmware was tampered with. In any case, the info table of
+     * the currently programmed firmware is not valid and cannot be used for
+     * evaluation. To signal this to the InfoTableCheckHook() function, set the info
+     * table address of the currently programmed firmware to NULL.
      */
-    result = BLT_TRUE;
+    infoTableCurrentAddr = (blt_addr)BLT_NULL;
   }
-  /* Checksum verification of current firmware okay, which means that an info table
-   * should be present.
-   */
-  else
-  {
-    /* Request bootloader application to perform the info table check. */
-    result = InfoTableCheckHook(infoTableNewAddr, infoTableCurrentAddr);
 
-    #if (BOOT_EVENTS_ENABLE > 0)
-    if (result == BLT_FALSE)
-    {
-      /* trigger the OnError event.  */
-      eventsInfoError.error_id = EVENT_ERROR_ID_INFO_TABLE_CHECK;
-      EventsProcess(EVENT_ID_ON_ERROR, &eventsInfoError);
-    }
-    #endif
+  /* Request bootloader application to perform the info table check. */
+  result = InfoTableCheckHook(infoTableNewAddr, infoTableCurrentAddr);
+
+  #if (BOOT_EVENTS_ENABLE > 0)
+  if (result == BLT_FALSE)
+  {
+    /* trigger the OnError event.  */
+    eventsInfoError.error_id = EVENT_ERROR_ID_INFO_TABLE_CHECK;
+    EventsProcess(EVENT_ID_ON_ERROR, &eventsInfoError);
   }
+  #endif
 
   /* Give the result back to the caller. */
   return result;

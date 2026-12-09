@@ -48,6 +48,9 @@ typedef struct
   blt_int32u mta;                                   /**< memory transfer address       */
   blt_int8u  node_id;                               /**< node id from connection mode  */
   blt_bool   programmingStarted;                    /**< programming sequence started  */
+#if (BOOT_INFO_TABLE_ENABLE > 0)
+  blt_bool   infoTableCheckPassed;                  /**< firmware info check passed    */
+#endif
 } tXcpInfo;
 
 
@@ -159,6 +162,9 @@ void XcpInit(void)
   xcpInfo.s_n_k_resource = 0;
   xcpInfo.protection = 0;
   xcpInfo.programmingStarted = BLT_FALSE;
+#if (BOOT_INFO_TABLE_ENABLE > 0)
+  xcpInfo.infoTableCheckPassed = BLT_FALSE;
+#endif
 } /*** end of XcpInit ***/
 
 
@@ -572,6 +578,11 @@ static void XcpCmdConnect(blt_int8u *data)
 
   /* still need to receive the PROGRAM_START command to start the programming sequence.*/
   xcpInfo.programmingStarted = BLT_FALSE;
+
+#if (BOOT_INFO_TABLE_ENABLE > 0)
+  /* still need to pass the info check before programming is allowed.*/
+  xcpInfo.infoTableCheckPassed = BLT_FALSE;
+#endif
 
   /* read the connection mode parameter and store it as the node identifier */
   xcpInfo.node_id = data[1];
@@ -1378,6 +1389,16 @@ static void XcpCmdProgramMax(blt_int8u *data)
   }
 #endif
 
+#if (BOOT_INFO_TABLE_ENABLE > 0)
+  /* only allow programming operations, if the firmware info check passed.*/
+  if (xcpInfo.infoTableCheckPassed == BLT_FALSE)
+  {
+    /* error occurred during programming */
+    XcpSetCtoError(data[0], XCP_ERR_SEQUENCE);
+    return;
+  }
+#endif
+
   /* check prior reception of the PROGRAM_START command needed to start the programming
    * sequence.
    */
@@ -1439,6 +1460,16 @@ static void XcpCmdProgram(blt_int8u *data)
   {
     /* resource is locked. use seed/key sequence to unlock */
     XcpSetCtoError(data[0], XCP_ERR_ACCESS_LOCKED);
+    return;
+  }
+#endif
+
+#if (BOOT_INFO_TABLE_ENABLE > 0)
+  /* only allow programming operations, if the firmware info check passed.*/
+  if (xcpInfo.infoTableCheckPassed == BLT_FALSE)
+  {
+    /* error occurred during programming */
+    XcpSetCtoError(data[0], XCP_ERR_SEQUENCE);
     return;
   }
 #endif
@@ -1533,6 +1564,16 @@ static void XcpCmdProgramClear(blt_int8u *data)
   {
     /* resource is locked. use seed/key sequence to unlock */
     XcpSetCtoError(data[0], XCP_ERR_ACCESS_LOCKED);
+    return;
+  }
+#endif
+
+#if (BOOT_INFO_TABLE_ENABLE > 0)
+  /* only allow programming operations, if the firmware info check passed.*/
+  if (xcpInfo.infoTableCheckPassed == BLT_FALSE)
+  {
+    /* error occurred during programming */
+    XcpSetCtoError(data[0], XCP_ERR_SEQUENCE);
     return;
   }
 #endif
@@ -1809,6 +1850,8 @@ static void XcpCmdUserSubCmdInfoTableCidCheck(blt_int8u *data)
   {
     /* Info table check passed. Firmware update is allow to proceed. */
     xcpInfo.ctoData[2] = 1;
+    /* Update flag to indicate the programming is allowed. */
+    xcpInfo.infoTableCheckPassed = BLT_TRUE;
   }
   else
   {

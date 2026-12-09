@@ -380,10 +380,25 @@ const blt_char *FileGetFirmwareFilenameHook(void)
 **            update is allowed to proceed. Could for example be used to make sure a
 **            firmware update only goes through if the selected firmware file contains
 **            firmware for the correct product type.
+** \attention Take special care of checking the 'currentInfoTable' parameter. If the
+**            checksum verification of the currently programmed firmware did not pass,
+**            this parameter will be 0 (NULL). This happens if no firmware is yet
+**            programmed, the previous firmware update did not run all the way to
+**            completion, or the currently programmed firmware was tampered with.
+**            You need to decide what you want to do in this case. Examples:
+**            (1) Allow the firmware update to continue anyway. This does mean that after
+**                in interrupted firmware update, any firmware that has data where the
+**                info table is expected, is allowed to be programmed.
+**            (2) Perform an extra check against default parameter values to decide if
+**                the firmware is allowed to be programmed. For example, compare the
+**                tableId value and productId value with values hardcoded in the
+**                bootloader or accessible in EEPROM.
 ** \param     newInfoTable Address of the opaque pointer to the info table that was
 **            extracted from the firmware file that was selected for the firmware update.
+**            Note that this address will always be valid.
 ** \param     oldInfoTable Address of the opaque pointer to the info table of the
-**            currently programmed firmware.
+**            currently programmed firmware. Note that this address could be 0 (NULL) if
+**            invalid.
 ** \return    BLT_TRUE if the info table check passed and the firmware update is allowed
 **            to proceed. BLT_FALSE if the firmware update is not allowed to proceed.
 **
@@ -408,16 +423,42 @@ blt_bool InfoTableCheckHook(blt_addr newInfoTable,  blt_addr currentInfoTable)
   /* Sanity check on the configured length of the info table at compile time. */
   ASSERT_CT(BOOT_INFO_TABLE_LEN == sizeof(struct firmwareInfoTable));
 
-  /* Do table IDs match? The table ID identifies the tables as firmware info tables. */
-  if (currentInfoTablePtr->tableId == newInfoTablePtr->tableId)
+  /* Is valid firmware currently programmed? */
+  if (currentInfoTablePtr != BLT_NULL)
   {
-    /* Only allow the firmware update to proceed if it's firmware for the same
-     * product type.
-     */
-    if (currentInfoTablePtr->productId == newInfoTablePtr->productId)
+    /* Do table IDs match? The table ID identifies the tables as firmware info tables. */
+    if (currentInfoTablePtr->tableId == newInfoTablePtr->tableId)
     {
-      /* Allow the firmware update to proceed. */
-      result = BLT_TRUE;
+      /* Only allow the firmware update to proceed if it's firmware for the same
+       * product type.
+       */
+      if (currentInfoTablePtr->productId == newInfoTablePtr->productId)
+      {
+        /* Allow the firmware update to proceed. */
+        result = BLT_TRUE;
+      }
+    }
+  }
+  /* There is currently no valid firmware present, meaning that its info table cannot
+   * be accessed. You can:
+   * (1) Allow the firmware update to continue anyway by setting result to BLT_TRUE.
+   * (2) Perform an extra check against default parameter values to decide if the
+   *     firmware is allowed to be programmed.
+   * This example implements option (2) because it is the most secure one.
+   */
+  else
+  {
+    /* Compare the tableId and productId against values hardcoded in the bootloader. */
+    if (0x9A4B8107UL == newInfoTablePtr->tableId)
+    {
+      /* Only allow the firmware update to proceed if it's firmware for the same
+       * product type.
+       */
+      if (1234UL == newInfoTablePtr->productId)
+      {
+        /* Allow the firmware update to proceed. */
+        result = BLT_TRUE;
+      }
     }
   }
 
