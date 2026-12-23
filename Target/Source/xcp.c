@@ -988,6 +988,12 @@ static void XcpCmdBuildCheckSum(blt_int8u *data)
   checksumLen = XcpGetOrderedLong(&data[4]);
   checksumType = XcpComputeChecksum(xcpInfo.mta, checksumLen, &checksumVal);
   xcpInfo.ctoData[1] = checksumType;
+#if (XCP_UPLOAD_EN == 0)
+  /* when data upload is disabled, prevent any data from being read, even a checksum
+   * value. in this case simply return a zero value, instead of the calculated checksum.
+   */
+  checksumVal = 0;
+#endif
   XcpSetOrderedLong(checksumVal, &xcpInfo.ctoData[4]);
 
   /* initialize reserved parameters */

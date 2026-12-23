@@ -94,7 +94,8 @@
 /** \brief Enable (=1) or disable (=0) uploading. By default, XCP always allows memory
  *         read operations using the commands UPLOAD and SHORT_UPLOAD. This is not
  *         always desired for security reasons. If disabled, memory reads via XCP always
- *         return zero values.
+ *         return zero values. Additionally, the BUILD_CHECKSUM command always returns
+ *         a checksum value of zero.
  */
 #if (BOOT_XCP_UPLOAD_ENABLE > 0)
 #define XCP_UPLOAD_EN                  (1)
